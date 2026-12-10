@@ -394,46 +394,36 @@ process.stdin.on('end', () => {
     }
 
     function checkSqlBackups() {
-        return new Promise((resolve, reject) => {
-            // check sqldumps
+        return new Promise((resolve) => {
             const sqlBackupDir = '/fylr/files/sqlbackups/';
             fs.readdir(sqlBackupDir, (err, files) => {
-                if (err) {
+                if (err || !Array.isArray(files)) {
                     return resolve(false);
                 }
-                else {
-                    for (const file of files) {
-                        // get yesterdays-date
-                        let yesterday = new Date();
-                        yesterday.setDate(yesterday.getDate() - 1);
 
-                        const year = yesterday.getFullYear();
-                        const month = String(yesterday.getMonth() + 1).padStart(2, '0');
-                        const day = String(yesterday.getDate()).padStart(2, '0');
+                const yesterdayDate = new Date();
+                yesterdayDate.setDate(yesterdayDate.getDate() - 1);
 
-                        yesterday = year + '-' + month + '-' + day;
+                const year = yesterdayDate.getFullYear();
+                const month = String(yesterdayDate.getMonth() + 1).padStart(2, '0');
+                const day = String(yesterdayDate.getDate()).padStart(2, '0');
+                const yesterday = `${year}-${month}-${day}`;
 
-                        const backupFile = files.find(file => file.endsWith('.pgdump') && file.includes(yesterday));
+                const backupFile = files.find(f => f.endsWith('.pgdump') && f.includes(yesterday));
+                if (!backupFile) {
+                    return resolve(false);
+                }
 
-                        if (backupFile) {
-                            // Passende Log-Datei suchen
-                            const logFile = `${backupFile}.log`;
-                            if (files.includes(logFile)) {
-                                // Log-Datei lesen und prüfen
-                                const logPath = path.join(sqlBackupDir, logFile);
-                                const logContent = fs.readFileSync(logPath, 'utf8');
-                                if (logContent.includes('Backup completed successfully')) {
-                                    return resolve(true);
-                                } else {
-                                    return resolve(false);
-                                }
-                            } else {
-                                return resolve(false);
-                            }
-                        } else {
-                            return resolve(false);
-                        }
-                    };
+                const logFile = `${backupFile}.log`;
+                if (!files.includes(logFile)) {
+                    return resolve(false);
+                }
+
+                try {
+                    const logPath = path.join(sqlBackupDir, logFile);
+                    const logContent = fs.readFileSync(logPath, 'utf8');
+                    return resolve(logContent.includes('Backup completed successfully'));
+                } catch (_) {
                     return resolve(false);
                 }
             });
